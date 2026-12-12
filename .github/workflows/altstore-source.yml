@@ -45,13 +45,14 @@ jobs:
 
       - name: Commit and push updated apps.json
         run: |
-          if git diff --quiet apps.json; then
+          # git diff 对未跟踪文件恒为空，首次生成时必须用 status 判断
+          if git status --porcelain -- apps.json | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add apps.json
+            git commit -m "chore(source): sync apps.json with latest GitHub Releases"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          else
             echo "apps.json is already up to date."
-            exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apps.json
-          git commit -m "chore(source): sync apps.json with latest GitHub Releases"
-          git pull --rebase origin main
-          git push origin HEAD:main
