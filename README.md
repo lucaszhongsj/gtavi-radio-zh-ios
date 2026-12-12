@@ -67,7 +67,32 @@ git push -u origin main
 
 ---
 
-## 二、装到 iPad Pro 11"（没有 Mac 的做法）
+## 二、订阅自动更新源（推荐 · 支持 App 内一键升级）
+
+把本仓库的 Release 接入 AltStore / SideStore / Feather 的订阅源后，
+App 发布新版本时可在签名工具内直接升级，不需要再手动下载 IPA 重签。
+
+**方式一：在 iPhone / iPad 浏览器中一键添加源**
+
+[Add to AltStore](altstore://source?URL=https://raw.githubusercontent.com/lucaszhongsj/gtavi-radio-zh-ios/main/apps.json)
+· [Add to SideStore](sidestore://source?url=https://raw.githubusercontent.com/lucaszhongsj/gtavi-radio-zh-ios/main/apps.json)
+· [Add to Feather](feather://source?url=https://raw.githubusercontent.com/lucaszhongsj/gtavi-radio-zh-ios/main/apps.json)
+· [AltDirect](https://altdirect.app/?url=https://raw.githubusercontent.com/lucaszhongsj/gtavi-radio-zh-ios/main/apps.json)
+
+**方式二：手动添加源地址**（兼容 AltStore / SideStore / Feather / ESign）：
+
+```
+https://raw.githubusercontent.com/lucaszhongsj/gtavi-radio-zh-ios/main/apps.json
+```
+
+> 源文件 `apps.json` 由 `.github/workflows/altstore-source.yml` 在每次 Release
+> 发布 / 编辑 / 删除时自动重新生成（另有每日兜底同步），内含每个版本的
+> SHA-256 校验值与下载地址，历史版本最多保留 8 个。
+> 手动重新生成：`GITHUB_REPOSITORY=lucaszhongsj/gtavi-radio-zh-ios python3 scripts/update_altstore_source.py`。
+
+---
+
+## 三、装到 iPad Pro 11"（没有 Mac 的做法）
 
 **准备**：iPad 上装好「iTunes 驱动」（Sideloadly 依赖）、iPadOS 17.4+、一条能传数据的线。
 
@@ -88,7 +113,7 @@ git push -u origin main
 
 ---
 
-## 三、为什么能这么改（移植关键点）
+## 四、为什么能这么改（移植关键点）
 
 | 原 Android 实现 | iOS 版做法 | 结论 |
 |---|---|---|
@@ -105,7 +130,7 @@ JNI 只出现在 `engine_jni.cpp` 一个文件里；`CMakeLists.txt` 本身还�
 
 ---
 
-## 四、iPad Pro 11" 的字幕适配
+## 五、iPad Pro 11" 的字幕适配
 
 - **自动字号**：`宽 × 4.6%`，11 寸横屏（1210 pt）约 **55 pt**，CJK 约 19 mm 高；
   分屏 / Stage Manager 窗口变窄会自动缩小；可在设置里改成手动 24–96 pt。
@@ -118,7 +143,7 @@ JNI 只出现在 `engine_jni.cpp` 一个文件里；`CMakeLists.txt` 本身还�
 
 ---
 
-## 五、警用扩展包（2 GB）
+## 六、警用扩展包（2 GB）
 
 **先把 zip 弄进 iPad**，三种都可以（没有 Mac 也不卡）：
 
@@ -143,7 +168,7 @@ JNI 只出现在 `engine_jni.cpp` 一个文件里；`CMakeLists.txt` 本身还�
 
 ---
 
-## 六、已知缺口 / TODO
+## 七、已知缺口 / TODO
 
 1. **多麦阵列档位不可用**：iOS 内置麦单通道，`AVAudioSessionMode.measurement` 也强制单麦。
    实际识别水平 ≈ Android 的「单麦兜底档」，弱音量远距离会明显差于安卓 4 麦波束。
@@ -156,7 +181,7 @@ JNI 只出现在 `engine_jni.cpp` 一个文件里；`CMakeLists.txt` 本身还�
 
 ---
 
-## 七、调参入口
+## 八、调参入口
 
 | 想改什么 | 改哪里 |
 |---|---|
@@ -170,7 +195,7 @@ JNI 只出现在 `engine_jni.cpp` 一个文件里；`CMakeLists.txt` 本身还�
 
 ---
 
-## 八、许可与致谢
+## 九、许可与致谢
 
 - 识别算法、指纹库、双语字幕全部来自上游
   [liusihang/Veyra-LocalizationPlus](https://github.com/liusihang/Veyra-LocalizationPlus)（**GPL-3.0**）
