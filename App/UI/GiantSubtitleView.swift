@@ -89,7 +89,11 @@ struct GiantSubtitleView: View {
             Spacer(minLength: 14)
             if !policeMainMode {
                 policeList
-                    .padding(.trailing, cardVisible ? cardWidth + 10 : 0)
+            }
+
+            if model.settings.hudBarEnabled, !model.hudRows.isEmpty {
+                hudMarquee
+                    .padding(.top, 6)
             }
         }
         .onChange(of: model.radioTrack) { _, _ in
@@ -115,15 +119,6 @@ struct GiantSubtitleView: View {
                 .padding(.leading, 4)
                 .padding(.bottom, 6)
                 .frame(maxWidth: size.width * 0.46, alignment: .leading)
-            }
-        }
-        .overlay(alignment: isPhoneIdiom ? .bottomTrailing : .topTrailing) {
-            if cardVisible {
-                hudCard
-                    .padding(.top, isPhoneIdiom ? 0 : barSize * 4.4)
-                    .padding(.bottom, isPhoneIdiom ? 14 : 0)
-                    .padding(.trailing, 4)
-                    .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: model.hudRows.count)
@@ -336,8 +331,16 @@ struct GiantSubtitleView: View {
                 .opacity(model.chromeVisible ? 1 : 0)
                 .animation(.easeInOut(duration: 0.35), value: model.chromeVisible)
 
-                if !model.hudLine1.isEmpty {
-                    Text(model.hudLine1)
+                if !model.settings.hudBarEnabled {
+                    if !model.hudLine1.isEmpty {
+                        Text(model.hudLine1)
+                            .font(.system(size: barSize * 1.05, weight: .semibold))
+                            .foregroundStyle(amber)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                } else if !model.hudCore.isEmpty {
+                    Text(model.hudCore)
                         .font(.system(size: barSize * 1.05, weight: .semibold))
                         .foregroundStyle(amber)
                         .lineLimit(1)
@@ -378,7 +381,8 @@ struct GiantSubtitleView: View {
                     .padding(.trailing, 6)
             }
 
-            if !model.hudLine2.isEmpty {
+
+            if !model.settings.hudBarEnabled, !model.hudLine2.isEmpty {
                 Text(model.hudLine2)
                     .font(.system(size: barSize * 0.86, weight: .regular))
                     .foregroundStyle(.white.opacity(0.66))
@@ -491,6 +495,25 @@ struct GiantSubtitleView: View {
     }
 
     // MARK: - 警用列表
+
+    /// 底部警情滚动条（自动向左滚动）
+    private var hudMarquee: some View {
+        MarqueeText(text: hudMarqueeText,
+                    font: .system(size: isPhoneIdiom ? 15 : barSize * 0.92, weight: .medium),
+                    color: amber,
+                    speed: 42)
+            .frame(height: isPhoneIdiom ? 22 : barSize * 1.4)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+    }
+
+    /// 把警情行拼成一条
+    private var hudMarqueeText: String {
+        let rows = model.hudRestRows.map { row in
+            row.value.isEmpty ? row.key : "\(row.key) \(row.value)"
+        }
+        return rows.joined(separator: "    ●    ")
+    }
 
     private var policeList: some View {
         VStack(alignment: .leading, spacing: policeSize * 0.42) {

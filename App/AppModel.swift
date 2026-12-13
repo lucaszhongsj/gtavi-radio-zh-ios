@@ -96,6 +96,8 @@ final class AppModel: ObservableObject {
     @Published var prevCue: Cue?
     @Published var nextCue: Cue?
     @Published var policeLines: [PoliceLine] = []
+    @Published var hudCore = ""
+    @Published var hudRestRows: [HUDRow] = []
     @Published var hudLine1 = ""
     @Published var hudLine2 = ""
     @Published var hudRows: [HUDRow] = []
@@ -617,6 +619,8 @@ final class AppModel: ObservableObject {
         // 查警情效果包 → 更新顶部通栏
         if let effects = hudStore?.effects(for: cue.src) {
             hudState.apply(effects, now: ProcessInfo.processInfo.systemUptime)
+            hudCore = hudState.coreLine
+            hudRestRows = hudState.restRows
             hudLine1 = hudState.line1
             hudLine2 = hudState.line2
             hudRows = hudState.cardRows
@@ -726,6 +730,8 @@ final class AppModel: ObservableObject {
 
         if !hudState.isFresh, !(hudLine1.isEmpty && hudLine2.isEmpty) {
             hudState.clear()
+            hudCore = ""
+            hudRestRows = []
             hudLine1 = ""
             hudLine2 = ""
             hudRows = []

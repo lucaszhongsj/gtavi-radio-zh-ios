@@ -185,6 +185,31 @@ struct PoliceHUDState {
 
     // MARK: - 工具
 
+    /// 顶部常显的核心 3 项：状态 · 通缉 · 姓名
+    var coreLine: String {
+        var parts: [String] = []
+        if let visual { parts.append(visual) }
+        if let suspectsLabel { parts.append("通缉 \(suspectsLabel)") }
+        if !names.isEmpty { parts.append(names.joined(separator: " / ")) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 底部滚动条的其余字段（不含状态/通缉/姓名）
+    var restRows: [HUDRow] {
+        var rows: [HUDRow] = []
+        if !appearance.isEmpty { rows.append(HUDRow(key: "外貌", value: appearance.joined(separator: " · "))) }
+        if !clothing.isEmpty { rows.append(HUDRow(key: "衣着", value: clothing.map(\.text).joined(separator: " / "))) }
+        if let vehicle { rows.append(HUDRow(key: "载具", value: vehicle)) }
+        if let location { rows.append(HUDRow(key: "位置", value: location)) }
+        if let destination { rows.append(HUDRow(key: "目的地", value: destination)) }
+        if !units.isEmpty {
+            rows.append(HUDRow(key: "支援", value: units.map { $0.stage.isEmpty ? $0.unit : "\($0.unit) \($0.stage)" }.joined(separator: " / ")))
+        }
+        if searching { rows.append(HUDRow(key: "搜索", value: "搜索中")) }
+        if let alert { rows.append(HUDRow(key: "事件", value: alert)) }
+        return rows
+    }
+
     private static func str(_ value: Any?) -> String? {
         guard let text = value as? String, !text.isEmpty else { return nil }
         return text

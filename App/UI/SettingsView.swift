@@ -154,6 +154,11 @@ struct SettingsView: View {
                 }
             }
 
+            Toggle("显示警情提示条（底部滚动）", isOn: Binding(
+                get: { model.settings.hudBarEnabled },
+                set: { model.settings.hudBarEnabled = $0; model.applySettings() }
+            ))
+
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("字号倍率")
