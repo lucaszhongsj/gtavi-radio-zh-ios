@@ -201,6 +201,8 @@ final class AppModel: ObservableObject {
     private var npcStamp: TimeInterval = 0
     private var npcVisibleSince: TimeInterval = 0
     private var npcGraceUntil: TimeInterval = 0
+    private var lastMatchAt: TimeInterval = 0
+    private var lastRecoveryAt: TimeInterval = 0
     private var enginePosStamp: TimeInterval = 0
     private var lastSpokenNpcText = ""
     private var lastSpokenRadioText = ""
@@ -645,6 +647,20 @@ final class AppModel: ObservableObject {
     }
 
     private func tick() {
+        // 引擎长时间无命中：重置一次，避免内部状态卡死（无需断开重连）
+        let tickNow = ProcessInfo.processInfo.systemUptime
+        if phase == .lost || phase == .searching {
+            if lastMatchAt == 0 { lastMatchAt = tickNow }
+            if tickNow - lastMatchAt > 8, tickNow - lastRecoveryAt > 30 {
+                lastRecoveryAt = tickNow
+                lastMatchAt = tickNow
+                core.reset()
+                NSLog("[gs] engine reset after long idle")
+            }
+        } else {
+            lastMatchAt = tickNow
+        }
+
         guard phase == .locked || phase == .switching else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if enginePosStamp == 0 { enginePosStamp = now }
@@ -720,7 +736,7 @@ final class AppModel: ObservableObject {
             if let cue = Self.cueAt(npcCues, pos: pos) {
                 if cue != npcCue { npcCue = cue }
                 speakNpcIfNeeded()
-                npcGraceUntil = now + 0.4   // 句间给 0.4 秒宽限，避免闪一下
+                npcGraceUntil = now + 1.0   // 句间给 0.4 秒宽限，避免闪一下
             } else if now > npcGraceUntil, npcCue != nil {
                 npcCue = nil
             }

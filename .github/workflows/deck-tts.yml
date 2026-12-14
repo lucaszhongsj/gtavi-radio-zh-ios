@@ -1,0 +1,95 @@
+name: Deck TTS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deck/tts/**"
+      - ".github/workflows/deck-tts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tts:
+    name: Package Piper + Chinese voices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download piper runtime
+        run: |
+          set -euo pipefail
+          mkdir -p build/piper
+          curl -fL --retry 4 -o /tmp/piper.tar.gz \
+            https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
+          tar -xzf /tmp/piper.tar.gz -C build/piper --strip-components=1
+          ls -lh build/piper | head
+
+      - name: Download Chinese voices (3 medium)
+        run: |
+          set -euo pipefail
+          mkdir -p build/models
+          BASE="https://hf-mirror.com/rhasspy/piper-voices/resolve/main/zh/zh_CN"
+          for v in "chaowen/medium/zh_CN-chaowen-medium" "huayan/medium/zh_CN-huayan-medium" "xiao_ya/medium/zh_CN-xiao_ya-medium"; do
+            name=$(basename "$v")
+            for ext in ".onnx" ".onnx.json"; do
+              curl -fL --retry 5 --retry-delay 5 -o "build/models/${name}${ext}" "${BASE}/${v}${ext}"
+            done
+          done
+          ls -lh build/models
+
+      - name: Assemble
+        run: |
+          set -euo pipefail
+          mkdir -p dist/tts
+          cp -R build/piper/. dist/tts/piper/
+          cp -R build/models dist/tts/models
+          cp deck/tts/tts.py dist/tts/
+          chmod +x dist/tts/tts.py dist/tts/piper/piper
+          cat > dist/tts/config.toml <<'EOF'
+          [general]
+          enabled = true
+          max_queue = 2
+
+          [tts.police]
+          enabled = true
+          voice = "chaowen"
+          speed = 1.0
+
+          [tts.npc]
+          enabled = true
+          voice = "huayan"
+          speed = 1.0
+
+          [tts.radio]
+          enabled = false
+          voice = "xiao_ya"
+          speed = 1.0
+          EOF
+          cat > dist/tts/README.txt <<'EOF'
+          tts — 离线中文朗读（Piper）
+
+          音色：
+            chaowen  男声（推荐给警用）
+            huayan   女声（推荐给路人）
+            xiao_ya  女声（推荐给电台）
+
+          每频道可在 config.toml 里独立选择音色与语速。
+
+          用法：
+            ./recognize --packs ../packs | python3 ./tts/tts.py --config ./tts/config.toml
+          EOF
+          tar -czf deck-tts.tar.gz -C dist tts
+          ls -lh deck-tts.tar.gz
+
+      - name: Publish TTS release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deck-tts-v1
+          name: Deck TTS v1 (Piper + 3 Chinese voices)
+          prerelease: true
+          files: deck-tts.tar.gz

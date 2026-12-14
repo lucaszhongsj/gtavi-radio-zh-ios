@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>PS5 字幕朗读</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>PS5 字幕朗读</h1>
+    <div id="state" class="pill">未运行</div>
+  </header>
+
+  <section class="card">
+    <label class="row">
+      <span>音频源</span>
+      <select id="device"></select>
+      <button id="refresh" title="重新检测">↻</button>
+    </label>
+    <div id="env" class="hint"></div>
+  </section>
+
+  <section class="card">
+    <h2>字幕叠加</h2>
+    <label class="row"><span>显示</span><input id="overlayEnabled" type="checkbox" /></label>
+    <label class="row"><span>锁定（点击穿透）</span><input id="overlayLocked" type="checkbox" /></label>
+    <label class="row"><span>字号</span><input id="fontSize" type="range" min="20" max="120" step="2" />
+      <em id="fontSizeVal"></em></label>
+    <label class="row"><span>缩放</span><input id="scale" type="range" min="0.5" max="2.5" step="0.05" />
+      <em id="scaleVal"></em></label>
+    <div id="channels" class="channels"></div>
+    <button id="editOverlay">调整字幕位置 / 大小（30 秒）</button>
+    <p class="hint">点上方按钮后，字幕可拖动、滚轮缩放；30 秒后自动锁定，鼠标点击穿透到游戏。</p>
+  </section>
+
+  <section class="card">
+    <h2>语音朗读</h2>
+    <label class="row"><span>总开关</span><input id="ttsEnabled" type="checkbox" /></label>
+    <label class="row"><span>警用</span>
+      <select id="ttsPolice"></select>
+      <button class="preview" data-ch="police">试听</button>
+    </label>
+    <label class="row"><span>路人</span>
+      <select id="ttsNpc"></select>
+      <button class="preview" data-ch="npc">试听</button>
+    </label>
+    <label class="row"><span>电台</span>
+      <select id="ttsRadio"></select>
+      <button class="preview" data-ch="radio">试听</button>
+    </label>
+    <label class="row"><span>语速</span><input id="ttsSpeed" type="range" min="0.6" max="1.6" step="0.05" />
+      <em id="ttsSpeedVal"></em></label>
+  </section>
+
+  <section class="card">
+    <h2>警用包</h2>
+    <div class="row"><span>状态</span><span id="policeStatus" class="hint">检测中…</span></div>
+    <div class="row">
+      <button id="policeImportZip">导入 police_pack.zip</button>
+      <button id="policeImportDir">选择已解压的 police 目录</button>
+    </div>
+    <p class="hint">导入后警用频道才会出字幕和朗读。约 1.9 GB，首次导入需要几分钟。</p>
+  </section>
+
+  <section class="card">
+    <h2>当前字幕</h2>
+    <div id="current" class="current">（等待识别…）</div>
+  </section>
+
+  <footer>
+    <button id="start" class="primary">开始</button>
+    <button id="stop" disabled>停止</button>
+    <button id="save">保存设置</button>
+  </footer>
+
+  <pre id="log" class="log"></pre>
+  <script src="renderer.js"></script>
+</body>
+</html>

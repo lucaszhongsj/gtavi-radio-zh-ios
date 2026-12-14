@@ -1,10 +1,16 @@
-#include "chiaki_bridge.h"
 
+#include "chiaki_bridge.h"
+#include "chiaki_video.h"
 #include <TargetConditionals.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <pthread.h>
+#include <stdbool.h>
+
+/* 前置声明：PCM 播放回调（音频帧回调里用到） */
+static gs_pcm_cb_t gs_pcm_cb;
+static void *gs_pcm_cb_user;
 #include <unistd.h>
 
 #if !TARGET_OS_SIMULATOR
@@ -98,10 +104,7 @@ static void gs_audio_frame_cb(uint8_t *buf, size_t buf_size, void *user)
     gs_decoded_frames++;
     gs_decoded_samples += samples;
 
-    if (!gs_engine) {
-        return;
-    }
-    /* 立体声下混为单声道，引擎按 1 声道准备 */
+    /* 下混为单声道（1.0 = 满幅） */
     int n = samples;
     if (n > (int)(sizeof(gs_mono) / sizeof(gs_mono[0]))) {
         n = (int)(sizeof(gs_mono) / sizeof(gs_mono[0]));
@@ -115,7 +118,14 @@ static void gs_audio_frame_cb(uint8_t *buf, size_t buf_size, void *user)
             gs_mono[i] = gs_pcm[i] / 32768.0f;
         }
     }
-    gs_session_push_interleaved_float(gs_engine, gs_mono, (size_t)n);
+
+    /* 1) 播放给扬声器/耳机  2) 喂给识别引擎 */
+    if (gs_pcm_cb) {
+        gs_pcm_cb(gs_mono, (size_t)n, gs_audio_rate > 0 ? gs_audio_rate : 48000, gs_pcm_cb_user);
+    }
+    if (gs_engine) {
+        gs_session_push_interleaved_float(gs_engine, gs_mono, (size_t)n);
+    }
 }
 
 static const char *gs_quit_hint(ChiakiQuitReason reason)
@@ -211,6 +221,112 @@ static int hex_to_bytes(const char *hex, uint8_t *out, size_t out_len)
         out[i] = (uint8_t)v;
     }
     return (int)(n / 2);
+}
+
+#include "chiaki_bridge.h"
+#include "chiaki_video.h"
+
+/* 视频开关：0 = 仅音频（默认，省电），1 = 音频+视频 */
+static int gs_video_enabled = 0;
+static int gs_bitrate_kbps = 0;
+static int gs_codec = 0;
+
+static gs_video_cb_t gs_video_cb = NULL;
+static void *gs_video_cb_user = NULL;
+
+void gs_chiaki_set_pcm_cb(gs_pcm_cb_t cb, void *user)
+{
+    gs_pcm_cb = cb;
+    gs_pcm_cb_user = user;
+}
+
+static bool gs_video_sample_fn(uint8_t *buf, size_t buf_size, int32_t frames_lost,
+                               bool frame_recovered, void *user)
+{
+    (void)user;
+    if (gs_video_cb && buf && buf_size) {
+        gs_video_cb(buf, buf_size, frames_lost, frame_recovered ? 1 : 0, gs_video_cb_user);
+    }
+    return true;
+}
+
+void gs_chiaki_set_video_cb(gs_video_cb_t cb, void *user)
+{
+    gs_video_cb = cb;
+    gs_video_cb_user = user;
+}
+
+
+void gs_chiaki_set_video_enabled(int enabled)
+{
+    gs_video_enabled = enabled ? 1 : 0;
+}
+
+void gs_chiaki_send_controller(uint32_t buttons,
+                               int16_t left_x, int16_t left_y,
+                               int16_t right_x, int16_t right_y,
+                               uint8_t l2, uint8_t r2)
+{
+    if (!gs_session_live) return;
+    ChiakiControllerState state;
+    chiaki_controller_state_set_idle(&state);
+    state.buttons = buttons;
+    state.left_x = left_x;
+    state.left_y = left_y;
+    state.right_x = right_x;
+    state.right_y = right_y;
+    state.l2_state = l2;
+    state.r2_state = r2;
+    chiaki_session_set_controller_state(&gs_session, &state);
+}
+
+static void gs_apply_video_flags(ChiakiConnectInfo *info)
+{
+    if (gs_video_enabled) {
+        info->audio_video_disabled = CHIAKI_NONE_DISABLED;   // takion.h: 0 = 音视频都不禁用
+        info->video_profile_auto_downgrade = true;
+        chiaki_connect_video_profile_preset(&info->video_profile,
+                                            CHIAKI_VIDEO_RESOLUTION_PRESET_1080p,
+                                            CHIAKI_VIDEO_FPS_PRESET_60);
+        info->video_profile.codec = gs_codec == 2 ? CHIAKI_CODEC_H265_HDR
+                                   : gs_codec == 1 ? CHIAKI_CODEC_H265
+                                                   : CHIAKI_CODEC_H264;
+        if (gs_bitrate_kbps > 0) {
+            info->video_profile.bitrate = (unsigned int)gs_bitrate_kbps * 1000u;
+        }
+    } else {
+        info->audio_video_disabled = CHIAKI_VIDEO_DISABLED;
+    }
+}
+
+uint64_t gs_chiaki_get_rtt_us(void)
+{
+    return gs_session_live ? gs_session.rtt_us : 0;
+}
+
+void gs_chiaki_set_bitrate(int kbps) { gs_bitrate_kbps = kbps; }
+void gs_chiaki_set_codec(int codec) { gs_codec = codec; }
+void gs_chiaki_request_idr(void)
+{
+    if (gs_session_live) {
+        chiaki_session_request_idr(&gs_session);
+    }
+}
+
+int gs_chiaki_wakeup(const char *host, const char *regist_key_hex, int ps5)
+{
+    if (!host || !*host || !regist_key_hex) return -1;
+    uint8_t key[16];
+    if (hex_to_bytes(regist_key_hex, key, sizeof(key)) != 16) return -2;
+    uint64_t credential = 0;
+    for (int i = 0; i < 8; i++) {
+        credential = (credential << 8) | key[i];
+    }
+    ChiakiDiscovery discovery;
+    if (chiaki_discovery_init(&discovery, &gs_log, AF_INET) != CHIAKI_ERR_SUCCESS) return -3;
+    ChiakiErrorCode err = chiaki_discovery_wakeup(&gs_log, &discovery, host, credential, ps5 != 0);
+    chiaki_discovery_fini(&discovery);
+    return err == CHIAKI_ERR_SUCCESS ? 0 : -4;
 }
 
 int gs_chiaki_linked(void)
@@ -311,7 +427,7 @@ int gs_chiaki_connect(const char *host, const char *regist_key_hex,
     info.host = host;
     info.video_profile_auto_downgrade = true;
     /* 音频-only：告诉主机不要发视频流，省带宽、降 CPU、音频更稳 */
-    info.audio_video_disabled = CHIAKI_VIDEO_DISABLED;
+    gs_apply_video_flags(&info);
     info.enable_dualsense = false;
     info.auto_regist = false;
 
@@ -347,6 +463,9 @@ int gs_chiaki_connect(const char *host, const char *regist_key_hex,
     gs_audio_bits = 0;
     gs_audio_last = 0;
     chiaki_session_set_audio_sink(&gs_session, &sink);
+
+    gs_session.video_sample_cb = gs_video_sample_fn;
+    gs_session.video_sample_cb_user = NULL;
 
     err = chiaki_session_start(&gs_session);
     if (err != CHIAKI_ERR_SUCCESS) {
@@ -514,6 +633,20 @@ void gs_chiaki_audio_stats(int *frames, int *channels, int *rate, int *bits, int
 #else  // 模拟器：静态库只有 arm64 真机切片
 
 int gs_chiaki_linked(void) { return 0; }
+unsigned long long gs_chiaki_get_rtt_us(void) { return 0; }
+void gs_chiaki_set_pcm_cb(gs_pcm_cb_t cb, void *user) { (void)cb; (void)user; }
+void gs_chiaki_set_video_cb(gs_video_cb_t cb, void *user) { (void)cb; (void)user; }
+
+void gs_chiaki_set_video_enabled(int enabled) { (void)enabled; }
+void gs_chiaki_set_bitrate(int kbps) { (void)kbps; }
+void gs_chiaki_set_codec(int codec) { (void)codec; }
+void gs_chiaki_request_idr(void) {}
+int gs_chiaki_wakeup(const char *host, const char *key, int ps5) { (void)host; (void)key; (void)ps5; return 0; }
+void gs_chiaki_send_controller(uint32_t buttons, int16_t lx, int16_t ly,
+                               int16_t rx, int16_t ry, uint8_t l2, uint8_t r2)
+{
+    (void)buttons; (void)lx; (void)ly; (void)rx; (void)ry; (void)l2; (void)r2;
+}
 int gs_chiaki_discover(int timeout_ms, gs_host_cb cb, void *user)
 {
     (void)timeout_ms; (void)cb; (void)user;

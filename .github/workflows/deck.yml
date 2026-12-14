@@ -1,0 +1,79 @@
+name: Deck Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deck/**"
+      - ".github/workflows/deck.yml"
+      - "scripts/fetch_engine.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Linux recognize CLI
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Install deps
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja git curl unzip sqlite
+
+      - uses: actions/checkout@v4
+
+      - name: Fetch engine sources
+        run: bash scripts/fetch_engine.sh
+
+      - name: Lint helper script
+        run: bash -n deck/install-and-run.sh && echo "syntax ok"
+
+      - name: Build recognize
+        run: |
+          cmake -S deck -B deck/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build deck/build -j"$(nproc)"
+          ./deck/build/recognize --help || true
+          file deck/build/recognize
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp deck/build/recognize dist/
+          cat > dist/README.txt <<'EOF'
+          recognize — Steam Deck 字幕识别 CLI（阶段 0）
+
+          用法（桌面模式）：
+            parec --format=float32le --rate=48000 --channels=2 --latency-msec=20 \
+              | ./recognize --packs /path/to/packs
+
+          参数：
+            --packs DIR     包含 radio/ music/ npc/ 的目录（每个含 fp_index.bin + subtitles.sqlite）
+            --rate 48000    输入采样率
+            --channels 2    输入声道数
+            --step-ms 350   识别步进
+            --verbose       打印每步状态
+
+          输出：每行 JSON，例如
+            {"kind":"subtitle","lib":0,"track":123,"pos":45.2,"votes":21,"state":2,"speaker":"","text":"..."}
+          EOF
+          tar -czf recognize-linux-x86_64.tar.gz -C dist recognize README.txt
+          ls -lh recognize-linux-x86_64.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: recognize-linux-x86_64
+          path: recognize-linux-x86_64.tar.gz
+          retention-days: 7
+
+      - name: Publish to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deck-cli-v1
+          name: Deck CLI v1
+          prerelease: true
+          files: recognize-linux-x86_64.tar.gz

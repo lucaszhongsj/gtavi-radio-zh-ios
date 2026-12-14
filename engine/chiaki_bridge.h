@@ -5,6 +5,8 @@
 
 #ifdef __cplusplus
 extern "C" {
+unsigned long long gs_chiaki_get_rtt_us(void);
+
 #endif
 
 /// P4：chiaki-ng 链接探针（真机返回 1，模拟器返回 0）
@@ -60,6 +62,10 @@ void gs_chiaki_audio_stats(int *frames, int *channels, int *rate, int *bits, int
 
 #ifdef __cplusplus
 }
+unsigned long long gs_chiaki_get_rtt_us(void);
+
 #endif
+
+unsigned long long gs_chiaki_get_rtt_us(void);
 
 #endif

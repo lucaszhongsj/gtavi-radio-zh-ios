@@ -1,0 +1,28 @@
+{
+  "name": "ps5-subtitle",
+  "version": "0.1.0",
+  "description": "PS5 字幕叠加与朗读（Steam Deck 桌面模式）",
+  "main": "main.js",
+  "author": "nightdark-ui",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.github.nightdark.ps5subtitle",
+    "productName": "PS5Subtitle",
+    "files": ["**/*", "!node_modules/**", "!resources/**"],
+    "extraResources": [
+      { "from": "resources", "to": "resources" }
+    ],
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Utility"
+    }
+  }
+}

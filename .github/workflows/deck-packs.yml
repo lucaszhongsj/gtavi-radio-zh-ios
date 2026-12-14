@@ -1,0 +1,78 @@
+name: Deck Packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      db_tag:
+        description: "Veyra database release tag"
+        type: string
+        default: "localizationplus-db-2026.12.7"
+
+permissions:
+  contents: write
+
+jobs:
+  packs:
+    name: Build deck packs from Veyra DB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3 python3-numpy unzip zstd
+
+      - name: Download Veyra DB packs
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.db_tag }}"
+          BASE="https://github.com/liusihang/Veyra-LocalizationPlus/releases/download/${TAG}"
+          mkdir -p /tmp/db
+          for kind in Radio Music NPC; do
+            curl -fL --retry 5 --retry-delay 3 -o "/tmp/db/${kind}.zip" \
+              "${BASE}/LocalizationPlus-Database-${kind}-${TAG#localizationplus-db-}.zip"
+          done
+          ls -lh /tmp/db
+
+      - name: Unpack into GameSub layout
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/gamesub
+          for kind in Radio Music NPC; do
+            unzip -q -o "/tmp/db/${kind}.zip" -d /tmp/unpack_${kind}
+          done
+          # 找到包含 radio/ music/ npc/ 的公共根目录
+          ROOT=$(find /tmp/unpack_Radio -maxdepth 3 -type d -name radio | head -n1)
+          SRC=$(dirname "$ROOT")
+          echo "source root: $SRC"
+          ls -1 "$SRC"
+          cp -R "$SRC"/. /tmp/gamesub/
+          for kind in Music NPC; do
+            R2=$(find /tmp/unpack_${kind} -maxdepth 3 -type d -name "$(echo $kind | tr 'A-Z' 'a-z')" | head -n1)
+            if [ -n "$R2" ]; then cp -R "$(dirname "$R2")"/. /tmp/gamesub/; fi
+          done
+          ls -1 /tmp/gamesub
+
+      - name: Convert to fp_index packs
+        run: |
+          set -euo pipefail
+          python3 tools/import_gamesub_pack.py /tmp/gamesub /tmp/packs --kinds radio music npc | tee /tmp/convert.json
+          du -sh /tmp/packs/*
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          cd /tmp
+          tar -czf deck-packs-base.tar.gz packs
+          ls -lh deck-packs-base.tar.gz
+
+      - name: Publish packs release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deck-packs-v1
+          name: Deck packs v1 (radio/music/npc)
+          prerelease: true
+          files: /tmp/deck-packs-base.tar.gz

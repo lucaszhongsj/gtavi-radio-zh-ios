@@ -1,0 +1,73 @@
+name: Deck App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deck/app/**"
+      - ".github/workflows/deck-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    name: Build Electron AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libarchive-tools rpm
+
+      - name: Fetch bundled resources
+        run: |
+          set -euo pipefail
+          mkdir -p deck/app/resources
+          # 识别 CLI
+          curl -fL --retry 4 -o /tmp/cli.tar.gz             https://github.com/nightdark-ui/gtavi-radio-zh-ios/releases/download/deck-cli-v1/recognize-linux-x86_64.tar.gz
+          mkdir -p /tmp/cli && tar -xzf /tmp/cli.tar.gz -C /tmp/cli
+          cp /tmp/cli/recognize deck/app/resources/recognize
+          chmod +x deck/app/resources/recognize
+          # 字幕包
+          curl -fL --retry 4 --retry-delay 3 -o /tmp/packs.tar.gz             https://github.com/nightdark-ui/gtavi-radio-zh-ios/releases/download/deck-packs-v1/deck-packs-base.tar.gz
+          mkdir -p /tmp/packs && tar -xzf /tmp/packs.tar.gz -C /tmp/packs
+          cp -R /tmp/packs/packs deck/app/resources/packs
+          # TTS（Piper + 3 音色）
+          curl -fL --retry 4 --retry-delay 3 -o /tmp/tts.tar.gz             https://github.com/nightdark-ui/gtavi-radio-zh-ios/releases/download/deck-tts-v1/deck-tts.tar.gz
+          mkdir -p /tmp/tts && tar -xzf /tmp/tts.tar.gz -C /tmp/tts
+          cp -R /tmp/tts/tts deck/app/resources/tts
+          du -sh deck/app/resources/*
+
+      - name: npm install
+        working-directory: deck/app
+        run: npm install --no-audit --no-fund
+
+      - name: Build AppImage
+        working-directory: deck/app
+        env:
+          ELECTRON_BUILDER_CACHE: /tmp/eb-cache
+        run: npx electron-builder --linux AppImage --publish never
+
+      - name: Collect artifact
+        run: |
+          mkdir -p dist
+          cp deck/app/dist/*.AppImage dist/PS5Subtitle.AppImage
+          ls -lh dist/
+
+      - name: Publish app release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deck-app-v1
+          name: Deck App v1 (PS5Subtitle.AppImage)
+          prerelease: true
+          files: dist/PS5Subtitle.AppImage

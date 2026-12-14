@@ -110,13 +110,14 @@ jobs:
           rm -rf Payload GTA6RadioSubs-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -qry GTA6RadioSubs-unsigned.ipa Payload
-          ls -lh GTA6RadioSubs-unsigned.ipa
+          V="${{ steps.ver.outputs.version }}"
+          zip -qry "GTA6RadioSubs-${V}-unsigned.ipa" Payload
+          ls -lh "GTA6RadioSubs-${V}-unsigned.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GTA6RadioSubs-unsigned-ipa
-          path: GTA6RadioSubs-unsigned.ipa
+          name: GTA6RadioSubs-${{ steps.ver.outputs.version }}-ipa
+          path: GTA6RadioSubs-*-unsigned.ipa
           retention-days: 1
 
       - name: Publish IPA to Releases
@@ -127,8 +128,8 @@ jobs:
           make_latest: true
           body: |
             Built by GitHub Actions (commit `${{ github.sha }}`).
-            Download `GTA6RadioSubs-unsigned.ipa` and sign it with Sideloadly / AltStore using your own Apple ID.
-          files: GTA6RadioSubs-unsigned.ipa
+            Download `GTA6RadioSubs-${{ steps.ver.outputs.version }}-unsigned.ipa` and sign it with Sideloadly / AltStore using your own Apple ID.
+          files: GTA6RadioSubs-*-unsigned.ipa
 
       - name: Build log tail on failure
         if: failure()
