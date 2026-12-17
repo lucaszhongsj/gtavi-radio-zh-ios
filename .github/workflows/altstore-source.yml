@@ -1,0 +1,78 @@
+name: Sync AltStore Source
+
+on:
+  workflow_run:
+    workflows: ["iOS Build"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: altstore-source-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-source:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Regenerate apps.json from GitHub Releases
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          # iOS Build 从 project.yml 读取 MARKETING_VERSION，并用它命名 Release tag
+          VERSION=$(grep -m1 'MARKETING_VERSION' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          export GITHUB_BUILD_VERSION="$VERSION"
+          python3 scripts/update_altstore_source.py
+          python3 - <<'PY'
+          import json
+          doc = json.load(open("apps.json", encoding="utf-8"))
+          app = doc["apps"][0]
+          assert app["bundleIdentifier"] == "com.gtaviradio.subtitles.ios"
+          assert len(app["versions"]) >= 1
+          assert app["versions"][0]["sha256"], "sha256 校验值缺失"
+          assert len(app["versions"][0]["sha256"]) == 64
+          print("Validated latest version:", app["version"],
+                "| versions:", len(app["versions"]),
+                "| sha256:", app["versions"][0]["sha256"][:16] + "...")
+          PY
+
+      - name: Commit and push updated source files
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || github.event.workflow_run.head_repository.default_branch || 'main' }}
+        run: |
+          # git diff 对未跟踪文件恒为空，首次生成时必须用 status 判断
+          # README 链接块只在仓库地址等内容实际变化时才会被脚本改写
+          if git status --porcelain -- apps.json README.md | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add apps.json README.md
+            git commit -m "chore(source): sync AltStore source with latest build"
+            for attempt in 1 2 3; do
+              if git push origin "HEAD:$DEFAULT_BRANCH"; then
+                exit 0
+              fi
+              git fetch origin "$DEFAULT_BRANCH"
+              git reset --hard "origin/$DEFAULT_BRANCH"
+              python3 scripts/update_altstore_source.py
+              if ! git status --porcelain -- apps.json README.md | grep -q .; then
+                echo "source files are already up to date."
+                exit 0
+              fi
+              git add apps.json README.md
+              git commit -m "chore(source): sync AltStore source with latest build"
+            done
+            echo "Failed to push AltStore source after 3 attempts." >&2
+            exit 1
+          else
+            echo "source files are already up to date."
+          fi

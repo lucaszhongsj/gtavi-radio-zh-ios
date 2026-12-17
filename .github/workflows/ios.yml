@@ -25,6 +25,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Show toolchain
         run: |
@@ -107,12 +110,13 @@ jobs:
           APP="build/Build/Products/Release-iphoneos/GTA6RadioSubs.app"
           test -d "$APP"
           du -sh "$APP"
-          rm -rf Payload GTA6RadioSubs-unsigned.ipa
+          V="${{ steps.ver.outputs.version }}"
+          IPA="GTA6RadioSubs-${V}-unsigned.ipa"
+          rm -rf Payload "$IPA"
           mkdir -p Payload
           cp -R "$APP" Payload/
-          V="${{ steps.ver.outputs.version }}"
-          zip -qry "GTA6RadioSubs-${V}-unsigned.ipa" Payload
-          ls -lh "GTA6RadioSubs-${V}-unsigned.ipa"
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -120,16 +124,39 @@ jobs:
           path: GTA6RadioSubs-*-unsigned.ipa
           retention-days: 1
 
+      - name: Summarize changes since last release
+        id: changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PREV_TAG=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ] && git rev-parse -q --verify "refs/tags/$PREV_TAG^{commit}" >/dev/null; then
+            RANGE="$PREV_TAG..HEAD"
+          else
+            RANGE="-10"
+            echo "找不到可比对的上一个 Release tag，改用最近 10 条提交。"
+          fi
+
+          {
+            echo "### 本次更新"
+            git log --no-merges --pretty=format:'- %s' "$RANGE" | grep -v '^- chore(source): sync' || true
+            echo
+            echo
+            printf '构建：`%s`\n' '${{ github.sha }}'
+          } > release-notes.md
+
+          cat release-notes.md
+          echo "path=release-notes.md" >> "$GITHUB_OUTPUT"
+
       - name: Publish IPA to Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: v${{ steps.ver.outputs.version }} unsigned IPA
           make_latest: true
-          body: |
-            Built by GitHub Actions (commit `${{ github.sha }}`).
-            Download `GTA6RadioSubs-${{ steps.ver.outputs.version }}-unsigned.ipa` and sign it with Sideloadly / AltStore using your own Apple ID.
-          files: GTA6RadioSubs-*-unsigned.ipa
+          body_path: ${{ steps.changes.outputs.path }}
+          files: GTA6RadioSubs-${{ steps.ver.outputs.version }}-unsigned.ipa
 
       - name: Build log tail on failure
         if: failure()
